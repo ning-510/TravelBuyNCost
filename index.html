@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TravelBook</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    
+    <style>
+        :root {
+            /* 動態 CSS 變數，預設為購物清單的鼠尾草綠 */
+            --theme-color: #8ba3a0;
+            --theme-light: #e4ebe9;
+            --theme-text: #5c5a58;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 隱藏數字輸入框的上下箭頭 */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 動態主題色類別 */
+        .bg-theme { background-color: var(--theme-color); transition: background-color 0.3s; }
+        .text-theme { color: var(--theme-color); transition: color 0.3s; }
+        .border-theme { border-color: var(--theme-color); transition: border-color 0.3s; }
+        .bg-theme-light { background-color: var(--theme-light); transition: background-color 0.3s; }
+        .focus-ring-theme:focus { --tw-ring-color: var(--theme-color); }
+
+        /* 載入動畫 */
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 3px solid #fff;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .is-loading .spinner { display: inline-block; }
+        .is-loading .btn-text { display: none; }
+    </style>
+</head>
+
+<body class="bg-[#f5f4f1] text-[#5c5a58] antialiased h-[100dvh] flex flex-col overflow-hidden">
+    <div class="max-w-md w-full mx-auto h-full flex flex-col relative bg-white shadow-xl">
+        
+        <!-- App Header (經典灰白底色，無接縫設計) -->
+        <header class="bg-[#f5f4f1] flex-shrink-0 z-20">
+            <div class="px-5 pt-6 pb-4 flex justify-between items-center">
+                <h1 class="text-2xl font-bold tracking-wider text-[#5c5a58]">Buy & Cost</h1>
+                <div class="flex items-center gap-2">
+                    <div class="bg-[#e1dfda] px-3 py-1.5 rounded-full text-xs font-medium text-[#7a7873] shadow-inner">
+                        代碼：<span id="display-trip-name">2026FAMILY_TRIP</span>
+                    </div>
+                    <div id="connection-status" class="w-3 h-3 rounded-full bg-red-400"></div>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs (四等分平鋪底線設計) -->
+            <nav class="grid grid-cols-4 text-center border-b border-[#e1dfda]">
+                <button onclick="switchTab('shopping')" id="tab-shopping" class="py-3 text-sm font-medium border-b-2 border-theme text-[#5c5a58] transition-colors">購物清單</button>
+                <button onclick="switchTab('quick')" id="tab-quick" class="py-3 text-sm font-medium border-b-2 border-transparent text-[#9ca3af] transition-colors">快速記帳</button>
+                <button onclick="switchTab('bulk')" id="tab-bulk" class="py-3 text-sm font-medium border-b-2 border-transparent text-[#9ca3af] transition-colors">批次記帳</button>
+                <button onclick="switchTab('settings')" id="tab-settings" class="py-3 text-sm font-medium border-b-2 border-transparent text-[#9ca3af] transition-colors">設定</button>
+            </nav>
+        </header>
+
+        <!-- Content Area (可滾動區域) -->
+        <main class="flex-1 overflow-y-auto overflow-x-hidden bg-[#f5f4f1]">
+            
+            <!-- 1. Shopping View -->
+            <div id="view-shopping" class="p-5 space-y-6">
+                <!-- 新增表單 -->
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-[#e1dfda]">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">分類</label>
+                                <select id="shop-category" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme">
+                                    <option>美妝</option>
+                                    <option>藥品</option>
+                                    <option>居家用品</option>
+                                    <option>衣物</option>
+                                    <option>食物</option>
+                                    <option>伴手禮</option>
+                                    <option>代購</option>
+                                    <option>其他</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">預估金額 (<span class="currency-label">NTD</span>)</label>
+                                <input type="number" id="shop-price" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="金額">
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">品名</label>
+                            <input type="text" id="shop-name" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="輸入要買的商品">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">參考網址 / 圖片連結 (選填)</label>
+                            <input type="url" id="shop-url" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="https://...">
+                        </div>
+                        
+                        <button onclick="addShoppingItem()" id="btn-add-shopping" class="w-full bg-theme text-white py-3.5 rounded-xl font-medium shadow-sm active:scale-[0.98] transition-all flex justify-center items-center gap-2">
+                            <div class="spinner"></div>
+                            <span class="btn-text">加入購物清單</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 清單顯示區 -->
+                <div>
+                    <h3 class="text-sm font-bold text-[#7a7873] mb-3 px-1 flex items-center justify-between">
+                        待買清單
+                        <span id="shop-count" class="bg-[#e1dfda] px-2 py-0.5 rounded text-xs">0</span>
+                    </h3>
+                    
+                    <!-- 分類過濾器 (可滑動) -->
+                    <div class="flex overflow-x-auto hide-scrollbar gap-2 mb-4 pb-1" id="shopping-filters">
+                        <!-- JS 動態產生 -->
+                    </div>
+
+                    <div id="shopping-list" class="space-y-3">
+                        <!-- 商品卡片會加在這裡 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Quick Accounting View -->
+            <div id="view-quick" class="hidden p-5 space-y-6">
+                <!-- 記帳表單 -->
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-[#e1dfda]">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">品名 / 商店名</label>
+                            <input type="text" id="quick-name" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="例如: 午餐、計程車">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">當地金額</label>
+                                <input type="number" id="quick-amount" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="輸入金額">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">付款人</label>
+                                <select id="quick-payer" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme payer-select">
+                                    <!-- 旅伴名單會動態產生 -->
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">匯率 (選填)</label>
+                                <input type="number" id="quick-rate" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="例如: 0.21" step="0.001">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">備註 (選填)</label>
+                                <input type="text" id="quick-note" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="補充說明...">
+                            </div>
+                        </div>
+                        
+                        <button onclick="addQuickExpense()" id="btn-add-quick" class="w-full bg-theme text-white py-3.5 rounded-xl font-medium shadow-sm active:scale-[0.98] transition-all flex justify-center items-center gap-2">
+                            <div class="spinner"></div>
+                            <span class="btn-text">儲存這筆花費</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 記帳明細 (依日期群組) -->
+                <div>
+                    <h3 class="text-sm font-bold text-[#7a7873] mb-3 px-1">近期明細</h3>
+                    <div id="expense-list" class="space-y-4">
+                        <!-- 明細會依照日期長在這裡 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Bulk Accounting View -->
+            <div id="view-bulk" class="hidden p-5 space-y-5">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-[#e1dfda] mb-2 sticky top-0 z-10">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">商店名稱</label>
+                            <input type="text" id="bulk-store" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="例: 松本清">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">共用匯率 (選填)</label>
+                            <input type="number" id="bulk-rate" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="例: 0.21" step="0.001">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="bulk-items-container" class="space-y-3">
+                    <!-- 動態增加的商品卡片 -->
+                </div>
+
+                <button onclick="addBulkItemRow()" class="w-full border-2 border-dashed border-[#e1dfda] text-[#a3a19c] py-3 rounded-xl font-medium active:bg-black/5 transition-all flex items-center justify-center gap-2">
+                    <span class="material-icons-round text-lg">add</span> 新增一筆商品
+                </button>
+
+                <div class="pt-4 mt-4 border-t border-[#e1dfda]">
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-[#7a7873] mb-1.5">此單總付款人</label>
+                        <select id="bulk-payer" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme payer-select">
+                        </select>
+                    </div>
+                    <button onclick="submitBulkExpense()" id="btn-add-bulk" class="w-full bg-theme text-white py-3.5 rounded-xl font-medium shadow-sm active:scale-[0.98] transition-all flex justify-center items-center gap-2">
+                        <div class="spinner"></div>
+                        <span class="btn-text">送出批次明細</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. Settings View -->
+            <div id="view-settings" class="hidden p-5 space-y-6 pb-12">
+                
+                <!-- 邀請連結功能 -->
+                <div class="bg-theme-light p-5 rounded-2xl border border-theme shadow-sm">
+                    <h2 class="text-sm font-bold text-theme flex items-center gap-2 mb-2">
+                        <span class="material-icons-round text-base">group_add</span> 邀請旅伴加入
+                    </h2>
+                    <p class="text-xs text-[#7a7873] mb-4">將專屬連結傳給朋友，他們點開即可自動登入此行程，不需手動設定 API。</p>
+                    <button onclick="generateInviteLink()" class="w-full bg-white text-theme border border-theme py-2.5 rounded-xl text-sm font-medium active:scale-[0.98] transition-transform">
+                        複製專屬邀請連結
+                    </button>
+                </div>
+
+                <!-- API & Trip Settings -->
+                <div class="bg-white p-5 rounded-2xl border border-[#e1dfda] shadow-sm">
+                    <h2 class="text-sm font-semibold mb-4 text-[#7a7873] border-b border-[#e1dfda] pb-2">資料庫連線設定</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">Google API 網址</label>
+                            <input type="text" id="setting-api-url" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="https://script.google.com/macros/s/...">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">目前旅遊代碼</label>
+                                <input type="text" id="setting-trip-name" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="如: 2026FAMILY_TRIP">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">顯示幣別</label>
+                                <input type="text" id="setting-currency" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="如: NTD, JPY">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Companions Settings -->
+                <div class="bg-white p-5 rounded-2xl border border-[#e1dfda] shadow-sm">
+                    <h2 class="text-sm font-semibold mb-4 text-[#7a7873] border-b border-[#e1dfda] pb-2 flex justify-between items-center">
+                        旅伴設定
+                        <button onclick="addCompanion()" class="text-theme text-xs flex items-center gap-1 font-medium"><span class="material-icons-round text-sm">add</span>新增</button>
+                    </h2>
+                    <div id="companions-list" class="space-y-2 mb-4">
+                        <!-- 旅伴列表 -->
+                    </div>
+                </div>
+
+                <button onclick="saveSettings()" class="w-full bg-theme text-white py-3.5 rounded-xl font-medium shadow-sm active:scale-[0.98] transition-transform">
+                    儲存所有設定
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Custom Modal (Dialog System) -->
+    <div id="app-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-[#5c5a58]/40 backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-2xl w-10/12 max-w-sm p-6 shadow-2xl transform scale-95 transition-transform duration-300" id="app-modal-card">
+            <h3 id="modal-title" class="text-lg font-bold text-[#5c5a58] mb-1 hidden">提示</h3>
+            <p id="modal-message" class="text-sm text-[#7a7873] mb-4 leading-relaxed"></p>
+            <input type="text" id="modal-input" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border outline-none text-sm mb-5 hidden focus:ring-2 focus-ring-theme transition-shadow" placeholder="">
+            <div class="flex justify-end gap-3 mt-2" id="modal-buttons">
+                <!-- 按鈕動態注入 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- STREAMING_CHUNK:初始化狀態與變數... ---
+        // State Management
+        let currentTab = 'shopping';
+        let bulkItems = [];
+        let companions = JSON.parse(localStorage.getItem('companions')) || ['自己'];
+        let currentTrip = localStorage.getItem('tripName') || '2026FAMILY_TRIP';
+        let currentCurrency = localStorage.getItem('currencySymbol') || 'NTD';
+        let apiUrl = localStorage.getItem('apiUrl') || '';
+        
+        let localShoppingList = JSON.parse(localStorage.getItem('localShoppingList')) || [];
+        let localExpenseList = JSON.parse(localStorage.getItem('localExpenseList')) || [];
+        let currentFilter = 'all';
+
+        // Theme Colors configuration
+        const themes = {
+            'shopping': { color: '#8ba3a0', light: '#e4ebe9', text: '#5c5a58' },
+            'quick': { color: '#929fa6', light: '#e7ecef', text: '#5c5a58' },
+            'bulk': { color: '#ccad9a', light: '#f5ece6', text: '#5c5a58' },
+            'settings': { color: '#a69b9e', light: '#edeaeb', text: '#5c5a58' }
+        };
+
+        // --- STREAMING_CHUNK:建立自訂對話框系統方法... ---
+        // Custom Modal System (Replaces alert, prompt, confirm)
+        const modal = document.getElementById('app-modal');
+        const modalCard = document.getElementById('app-modal-card');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalInput = document.getElementById('modal-input');
+        const modalButtons = document.getElementById('modal-buttons');
+
+        function openModal() {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            // Small delay to allow display:flex to apply before animating opacity/transform
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalCard.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            modalCard.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                modalInput.classList.add('hidden');
+                modalTitle.classList.add('hidden');
+                modalInput.value = '';
+            }, 300); // match transition duration
+        }
+
+        function showAlert(msg) {
+            modalMessage.innerText = msg;
+            modalInput.classList.add('hidden');
+            modalButtons.innerHTML = `<button onclick="closeModal()" class="px-5 py-2.5 bg-theme text-white rounded-xl text-sm font-medium w-full active:scale-95 transition-transform">確定</button>`;
+            openModal();
+        }
+
+        function showConfirm(msg, onConfirm) {
+            modalMessage.innerText = msg;
+            modalInput.classList.add('hidden');
+            modalButtons.innerHTML = `
+                <button onclick="closeModal()" class="px-5 py-2.5 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">取消</button>
+                <button id="modal-btn-confirm" class="px-5 py-2.5 bg-red-400 text-white rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">確定</button>
+            `;
+            document.getElementById('modal-btn-confirm').onclick = () => {
+                closeModal();
+                if(onConfirm) onConfirm();
+            };
+            openModal();
+        }
+
+        function showPrompt(msg, defaultValue, onConfirm) {
+            modalMessage.innerText = msg;
+            modalInput.classList.remove('hidden');
+            modalInput.value = defaultValue || '';
+            modalButtons.innerHTML = `
+                <button onclick="closeModal()" class="px-5 py-2.5 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">取消</button>
+                <button id="modal-btn-submit" class="px-5 py-2.5 bg-theme text-white rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">確認</button>
+            `;
+            document.getElementById('modal-btn-submit').onclick = () => {
+                const val = modalInput.value;
+                closeModal();
+                if(onConfirm) onConfirm(val);
+            };
+            openModal();
+            // Auto focus input
+            setTimeout(() => modalInput.focus(), 100);
+        }
+
+        // --- STREAMING_CHUNK:頁面載入與初始化... ---
+        window.onload = () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlApi = urlParams.get('api');
+            const urlTrip = urlParams.get('trip');
+            
+            if (urlApi) {
+                apiUrl = urlApi;
+                localStorage.setItem('apiUrl', apiUrl);
+            }
+            if (urlTrip) {
+                currentTrip = urlTrip;
+                localStorage.setItem('tripName', currentTrip);
+            }
+            
+            if (urlApi || urlTrip) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+                showAlert(`✅ 成功載入旅遊代碼：${currentTrip}`);
+            }
+
+            // Sync Settings UI
+            document.getElementById('setting-trip-name').value = currentTrip;
+            document.getElementById('setting-currency').value = currentCurrency;
+            document.getElementById('setting-api-url').value = apiUrl;
+            document.getElementById('display-trip-name').innerText = currentTrip;
+            updateCurrencyLabels();
+            renderCompanions();
+            updatePayerDropdowns();
+            
+            renderShoppingList();
+            renderExpenseList();
+            checkConnection();
+
+            addBulkItemRow();
+            addBulkItemRow();
+        };
+
+        function checkConnection() {
+            const dot = document.getElementById('connection-status');
+            if (apiUrl && apiUrl.startsWith('http')) {
+                dot.classList.remove('bg-red-400');
+                dot.classList.add('bg-green-400');
+            } else {
+                dot.classList.remove('bg-green-400');
+                dot.classList.add('bg-red-400');
+            }
+        }
+
+        // --- STREAMING_CHUNK:切換分頁與更新外觀顏色... ---
+        function switchTab(tabId) {
+            currentTab = tabId;
+            const root = document.documentElement;
+            
+            root.style.setProperty('--theme-color', themes[tabId].color);
+            root.style.setProperty('--theme-light', themes[tabId].light);
+            
+            ['shopping', 'quick', 'bulk', 'settings'].forEach(id => {
+                document.getElementById('view-' + id).classList.add('hidden');
+                const btn = document.getElementById('tab-' + id);
+                btn.classList.remove('border-[#8ba3a0]', 'border-[#929fa6]', 'border-[#ccad9a]', 'border-[#a69b9e]', 'text-[#5c5a58]');
+                btn.classList.add('border-transparent', 'text-[#9ca3af]');
+            });
+            
+            document.getElementById('view-' + tabId).classList.remove('hidden');
+            const activeBtn = document.getElementById('tab-' + tabId);
+            activeBtn.classList.remove('border-transparent', 'text-[#9ca3af]');
+            activeBtn.classList.add(`border-[${themes[tabId].color}]`, 'text-[#5c5a58]');
+        }
+
+        // --- STREAMING_CHUNK:處理 Google Sheets API 連線... ---
+        async function sendToGoogleSheet(sheetSuffix, action, dataObj, btnId) {
+            if (!apiUrl || !apiUrl.startsWith('http')) {
+                showAlert('⚠️ 尚未設定正確的 API 網址！\n請先到「設定」頁面貼上開頭為 https 的 Google Apps Script 網址。');
+                return false;
+            }
+
+            const btn = document.getElementById(btnId);
+            if(btn) btn.classList.add('is-loading');
+
+            const sheetName = `${currentTrip}_${sheetSuffix}`;
+            
+            try {
+                // 為了避免 JSON.stringify 產生的特殊字元在 URL 傳遞時出錯，我們改用 FormData 搭配 POST，
+                // 這也是最標準、最不容易被 Google 擋參數的方式。
+                
+                const formData = new FormData();
+                formData.append('sheetName', sheetName);
+                formData.append('action', action);
+                formData.append('data', JSON.stringify(dataObj));
+
+                // 移除 no-cors，改為跨域最穩定的 POST 請求
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`伺服器回應錯誤: ${response.status}`);
+                }
+
+                // 嘗試解析後端回傳的結果，如果成功就是真的寫進表格了！
+                const result = await response.json();
+                
+                if(btn) btn.classList.remove('is-loading');
+                
+                if (result.success) {
+                    return true;
+                } else {
+                     showAlert(`⚠️ 表格寫入失敗：${result.error || '未知錯誤'}`);
+                     return true; // 依然回傳 true 讓前端畫面能新增，避免使用者卡住，但跳出警告
+                }
+
+            } catch (error) {
+                console.error("API 連線錯誤:", error);
+                if(btn) btn.classList.remove('is-loading');
+                
+                // 放棄複雜說明，直接給最關鍵的排解步驟
+                showAlert(`⚠️ 連線異常\n這通常是因為您修改了 Apps Script 卻沒有「部署新版本」。\n\n解決方法：\n1. 回到 Apps Script\n2. 點擊「部署 > 管理部署作業」\n3. 點擊鉛筆圖示編輯\n4. 版本選擇「建立新版本」！\n5. 點擊部署。\n\n(註：您的資料已安全暫存在手機上)`);
+                return true; 
+            }
+        }
+
+        // --- STREAMING_CHUNK:購物清單核心邏輯... ---
+        async function addShoppingItem() {
+            const cat = document.getElementById('shop-category').value;
+            const price = document.getElementById('shop-price').value || 0;
+            const name = document.getElementById('shop-name').value;
+            const url = document.getElementById('shop-url').value;
+
+            if (!name) return showAlert('請填寫品名！');
+
+            const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
+            const rowData = [time, cat, name, url, 1, price];
+
+            const success = await sendToGoogleSheet('購物清單', 'append', rowData, 'btn-add-shopping');
+            
+            if (success) {
+                localShoppingList.unshift({
+                    id: Date.now().toString(),
+                    time: time,
+                    category: cat,
+                    name: name,
+                    url: url,
+                    amount: price,
+                    checked: false
+                });
+                
+                saveLocalData();
+                renderShoppingList();
+                
+                document.getElementById('shop-price').value = '';
+                document.getElementById('shop-name').value = '';
+                document.getElementById('shop-url').value = '';
+            }
+        }
+
+        function toggleShoppingItem(id) {
+            const item = localShoppingList.find(i => i.id === id);
+            if (item) {
+                item.checked = !item.checked;
+                saveLocalData();
+                renderShoppingList();
+            }
+        }
+
+        function deleteShoppingItem(id) {
+            localShoppingList = localShoppingList.filter(i => i.id !== id);
+            saveLocalData();
+            renderShoppingList();
+        }
+
+        function filterShopping(cat) {
+            currentFilter = cat;
+            renderShoppingList();
+        }
+
+        function renderShoppingList() {
+            const listEl = document.getElementById('shopping-list');
+            const filterEl = document.getElementById('shopping-filters');
+            document.getElementById('shop-count').innerText = localShoppingList.length;
+            
+            const categories = ['all', ...new Set(localShoppingList.map(i => i.category))];
+            if (!categories.includes(currentFilter)) currentFilter = 'all';
+
+            filterEl.innerHTML = categories.map(cat => {
+                const isActive = cat === currentFilter;
+                const label = cat === 'all' ? '全部' : cat;
+                const style = isActive 
+                    ? 'bg-theme text-white shadow-sm' 
+                    : 'bg-white border border-[#e1dfda] text-[#7a7873] hover:bg-[#fcfbf9]';
+                return `<button onclick="filterShopping('${cat}')" class="flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${style}">${label}</button>`;
+            }).join('');
+
+            const displayList = currentFilter === 'all' ? localShoppingList : localShoppingList.filter(i => i.category === currentFilter);
+            
+            listEl.innerHTML = displayList.map(item => {
+                const checkedClass = item.checked ? 'line-through text-[#d1cfcb]' : 'text-[#5c5a58]';
+                const checkedBg = item.checked ? 'bg-[#fcfbf9] opacity-75' : 'bg-white';
+                
+                let mediaHtml = '';
+                if (item.url) {
+                    if (item.url.match(/\.(jpeg|jpg|gif|png|webp)$/i)) {
+                        mediaHtml = `<img src="${item.url}" class="w-12 h-12 rounded-lg object-cover border border-[#e1dfda] flex-shrink-0">`;
+                    } else {
+                        mediaHtml = `<a href="${item.url}" target="_blank" class="w-12 h-12 rounded-lg bg-[#f5f4f1] border border-[#e1dfda] flex items-center justify-center text-xs text-theme flex-shrink-0 flex-col"><span class="material-icons-round text-[16px]">link</span></a>`;
+                    }
+                }
+
+                return `
+                <div class="flex items-center gap-3 p-3.5 rounded-xl border border-[#e1dfda] transition-all shadow-sm ${checkedBg}">
+                    <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleShoppingItem('${item.id}')" 
+                        class="w-5 h-5 rounded border-[#c7c5c0] text-theme focus:ring-theme flex-shrink-0 transition-all cursor-pointer">
+                    
+                    ${mediaHtml}
+                    
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span onclick="filterShopping('${item.category}')" class="text-[10px] bg-[#e1dfda] text-[#7a7873] px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme hover:text-white transition-colors">${item.category}</span>
+                        </div>
+                        <h4 class="text-sm font-medium truncate ${checkedClass}">${item.name}</h4>
+                        <p class="text-xs text-[#a3a19c] mt-0.5 font-medium">${currentCurrency} ${item.amount}</p>
+                    </div>
+                    
+                    <button onclick="deleteShoppingItem('${item.id}')" class="text-[#d1cfcb] hover:text-red-400 transition-colors p-2">
+                        <span class="material-icons-round text-[18px]">delete_outline</span>
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        // --- STREAMING_CHUNK:快速與批次記帳邏輯... ---
+        async function addQuickExpense() {
+            const name = document.getElementById('quick-name').value;
+            const amountStr = document.getElementById('quick-amount').value;
+            const payer = document.getElementById('quick-payer').value;
+            const rateStr = document.getElementById('quick-rate').value;
+            const note = document.getElementById('quick-note').value;
+
+            if (!name || !amountStr) return showAlert('請填寫品名與金額！');
+            
+            const localAmount = parseFloat(amountStr) || 0;
+            const rate = parseFloat(rateStr) || 1;
+            const ntdAmount = Math.round(localAmount * rate);
+            const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
+            
+            const rowData = [time, name, localAmount, ntdAmount, payer, note, '單筆'];
+
+            const success = await sendToGoogleSheet('記帳本', 'append', rowData, 'btn-add-quick');
+
+            if (success) {
+                addLocalExpense(time, name, localAmount, ntdAmount, payer, note, rate);
+                document.getElementById('quick-name').value = '';
+                document.getElementById('quick-amount').value = '';
+                document.getElementById('quick-note').value = '';
+            }
+        }
+
+        function addBulkItemRow() {
+            const id = Date.now() + Math.random().toString(36).substr(2, 5);
+            bulkItems.push({ id });
+            renderBulkItems();
+        }
+
+        function removeBulkItemRow(id) {
+            bulkItems = bulkItems.filter(i => i.id !== id);
+            renderBulkItems();
+        }
+
+        function renderBulkItems() {
+            const container = document.getElementById('bulk-items-container');
+            container.innerHTML = bulkItems.map((item, index) => `
+                <div class="bg-white p-4 rounded-xl border border-[#e1dfda] shadow-sm relative flex gap-3">
+                    <button onclick="removeBulkItemRow('${item.id}')" class="absolute -top-2 -right-2 bg-white border border-[#e1dfda] text-red-400 rounded-full w-6 h-6 flex items-center justify-center shadow-sm">
+                        <span class="material-icons-round text-[14px]">close</span>
+                    </button>
+                    
+                    <div class="w-24 flex-shrink-0 space-y-2">
+                        <select id="bulk-cat-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-xs border outline-none focus-ring-theme">
+                            <option>美妝</option><option>藥品</option><option>居家用品</option>
+                            <option>衣物</option><option>食物</option><option>伴手禮</option>
+                            <option>代購</option><option>其他</option>
+                        </select>
+                        <label class="flex items-center gap-1.5 text-xs text-[#7a7873] px-1">
+                            <input type="checkbox" id="bulk-proxy-${item.id}" class="rounded border-[#c7c5c0] text-theme focus:ring-theme"> 是代購
+                        </label>
+                    </div>
+                    
+                    <div class="flex-1 space-y-2">
+                        <input type="text" id="bulk-name-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="品名">
+                        <input type="number" id="bulk-price-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="外幣金額">
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function submitBulkExpense() {
+            const store = document.getElementById('bulk-store').value;
+            const payer = document.getElementById('bulk-payer').value;
+            const rateStr = document.getElementById('bulk-rate').value;
+            const rate = parseFloat(rateStr) || 1;
+
+            if (!store) return showAlert('請填寫商店名稱！');
+            
+            const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
+            let googleRows = [];
+            let validItemsCount = 0;
+
+            for (const item of bulkItems) {
+                const cat = document.getElementById(`bulk-cat-${item.id}`).value;
+                const isProxy = document.getElementById(`bulk-proxy-${item.id}`).checked;
+                const rawName = document.getElementById(`bulk-name-${item.id}`).value;
+                const localAmount = parseFloat(document.getElementById(`bulk-price-${item.id}`).value);
+                
+                if (rawName && localAmount) {
+                    validItemsCount++;
+                    const name = isProxy ? `[代購] ${rawName}` : rawName;
+                    const ntdAmount = Math.round(localAmount * rate);
+                    const note = `店名: ${store} | 分類: ${cat}`;
+                    googleRows.push([time, name, localAmount, ntdAmount, payer, note, '批次']);
+                }
+            }
+
+            if (validItemsCount === 0) return showAlert('請至少填寫完整一筆商品(包含品名與金額)！');
+
+            const success = await sendToGoogleSheet('記帳本', 'appendMultiple', googleRows, 'btn-add-bulk');
+
+            if (success) {
+                googleRows.forEach(row => {
+                    addLocalExpense(row[0], row[1], row[2], row[3], row[4], row[5], rate);
+                });
+                
+                document.getElementById('bulk-store').value = '';
+                bulkItems = [];
+                addBulkItemRow();
+                addBulkItemRow();
+                showAlert('✅ 批次記帳已送出！');
+            }
+        }
+
+        function addLocalExpense(time, name, localAmount, ntdAmount, payer, note, rate) {
+            localExpenseList.unshift({
+                id: Date.now().toString() + Math.random(),
+                time: time,
+                name: name,
+                localAmount: localAmount,
+                ntdAmount: ntdAmount,
+                payer: payer,
+                note: note,
+                rate: rate
+            });
+            saveLocalData();
+            renderExpenseList();
+        }
+
+        function deleteExpense(id) {
+            localExpenseList = localExpenseList.filter(i => i.id !== id);
+            saveLocalData();
+            renderExpenseList();
+        }
+
+        function renderExpenseList() {
+            const listEl = document.getElementById('expense-list');
+            const grouped = {};
+            
+            localExpenseList.forEach(item => {
+                const date = item.time.split(' ')[0];
+                if(!grouped[date]) grouped[date] = [];
+                grouped[date].push(item);
+            });
+
+            if (Object.keys(grouped).length === 0) {
+                listEl.innerHTML = '<p class="text-xs text-center text-[#a3a19c] py-4">尚無記帳紀錄</p>';
+                return;
+            }
+
+            listEl.innerHTML = Object.keys(grouped).sort((a,b) => new Date(b) - new Date(a)).map(date => {
+                const itemsHtml = grouped[date].map(item => {
+                    let amountDisplay = `${currentCurrency} ${item.ntdAmount}`;
+                    if (item.rate && item.rate !== 1) {
+                         amountDisplay = `<div class="text-right">
+                                            <div class="font-medium text-[#5c5a58]">${item.localAmount}</div>
+                                            <div class="text-[10px] text-[#a3a19c]">NTD ${item.ntdAmount}</div>
+                                          </div>`;
+                    } else {
+                         amountDisplay = `<div class="font-medium text-[#5c5a58]">${amountDisplay}</div>`;
+                    }
+
+                    return `
+                    <div class="flex justify-between items-center py-2.5 border-b border-[#f5f4f1] last:border-0 relative group">
+                        <div class="flex-1 pr-3">
+                            <div class="flex items-center gap-2 mb-0.5">
+                                <span class="bg-theme-light text-theme text-[10px] px-1.5 py-0.5 rounded">${item.payer}付款</span>
+                            </div>
+                            <h4 class="text-sm text-[#5c5a58] font-medium leading-tight">${item.name}</h4>
+                            ${item.note ? `<p class="text-[11px] text-[#a3a19c] mt-0.5 truncate">${item.note}</p>` : ''}
+                        </div>
+                        <div class="flex items-center gap-3">
+                            ${amountDisplay}
+                            <button onclick="deleteExpense('${item.id}')" class="text-[#d1cfcb] hover:text-red-400 p-1 bg-white">
+                                <span class="material-icons-round text-[16px]">delete_outline</span>
+                            </button>
+                        </div>
+                    </div>
+                `}).join('');
+
+                const displayDate = date.substring(5).replace('-', '/');
+                return `
+                <div class="bg-white rounded-xl border border-[#e1dfda] shadow-sm overflow-hidden mb-3">
+                    <div class="bg-[#fcfbf9] px-3 py-1.5 border-b border-[#e1dfda] text-xs font-bold text-[#7a7873]">
+                        ${displayDate}
+                    </div>
+                    <div class="px-3">
+                        ${itemsHtml}
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // --- STREAMING_CHUNK:設定與旅伴邏輯... ---
+        function addCompanion() {
+            showPrompt('請輸入旅伴姓名：', '', (name) => {
+                if (name && name.trim() !== '') {
+                    if (companions.includes(name.trim())) {
+                        showAlert('此旅伴名稱已存在！');
+                        return;
+                    }
+                    companions.push(name.trim());
+                    renderCompanions();
+                    updatePayerDropdowns();
+                    localStorage.setItem('companions', JSON.stringify(companions));
+                }
+            });
+        }
+
+        function editCompanion(oldName) {
+            showPrompt('請修改旅伴姓名：', oldName, (newName) => {
+                if (newName && newName.trim() !== '' && newName !== oldName) {
+                    if (companions.includes(newName.trim())) {
+                        showAlert('此旅伴名稱已存在！');
+                        return;
+                    }
+                    const index = companions.indexOf(oldName);
+                    if (index !== -1) {
+                        companions[index] = newName.trim();
+                        renderCompanions();
+                        updatePayerDropdowns();
+                        localStorage.setItem('companions', JSON.stringify(companions));
+                    }
+                }
+            });
+        }
+
+        function removeCompanion(name) {
+            if(companions.length <= 1) return showAlert('至少需保留一位旅伴！');
+            
+            showConfirm(`確定要刪除旅伴「${name}」嗎？`, () => {
+                companions = companions.filter(c => c !== name);
+                renderCompanions();
+                updatePayerDropdowns();
+                localStorage.setItem('companions', JSON.stringify(companions));
+            });
+        }
+
+        function renderCompanions() {
+            const container = document.getElementById('companions-list');
+            container.innerHTML = companions.map(c => `
+                <div class="flex justify-between items-center bg-[#fcfbf9] p-3 rounded-xl border border-[#e1dfda] shadow-sm">
+                    <span class="text-sm font-medium text-[#5c5a58]">${c}</span>
+                    <div class="flex items-center gap-3">
+                        <button onclick="editCompanion('${c}')" class="text-[#a3a19c] hover:text-theme transition-colors flex items-center justify-center p-1">
+                            <span class="material-icons-round text-[18px]">edit</span>
+                        </button>
+                        <button onclick="removeCompanion('${c}')" class="text-[#a3a19c] hover:text-red-400 transition-colors flex items-center justify-center p-1">
+                            <span class="material-icons-round text-[18px]">close</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updatePayerDropdowns() {
+            const options = companions.map(c => `<option value="${c}">${c}</option>`).join('');
+            document.querySelectorAll('.payer-select').forEach(el => el.innerHTML = options);
+        }
+
+        function updateCurrencyLabels() {
+            document.querySelectorAll('.currency-label').forEach(el => el.innerText = currentCurrency);
+        }
+
+        function safeSetItem(key, value) {
+            try {
+                // 如果是陣列或物件，自動轉成字串儲存
+                if (typeof value === 'object') {
+                    localStorage.setItem(key, JSON.stringify(value));
+                } else {
+                    localStorage.setItem(key, value);
+                }
+            } catch (e) {
+                console.warn('您的瀏覽器目前可能處於無痕模式或阻擋了暫存功能:', e);
+            }
+        }
+
+        function saveSettings() {
+            apiUrl = document.getElementById('setting-api-url').value;
+            currentTrip = document.getElementById('setting-trip-name').value || '2026FAMILY_TRIP';
+            currentCurrency = document.getElementById('setting-currency').value || 'NTD';
+            
+            safeSetItem('apiUrl', apiUrl);
+            safeSetItem('tripName', currentTrip);
+            safeSetItem('currencySymbol', currentCurrency);
+            safeSetItem('companions', companions);
+            
+            document.getElementById('display-trip-name').innerText = currentTrip;
+            updateCurrencyLabels();
+            checkConnection();
+            
+            showAlert('設定已儲存！');
+        }
+
+        function generateInviteLink() {
+            if (!apiUrl) {
+                return showAlert('請先填寫並儲存您的 API 網址，才能產生邀請連結喔！');
+            }
+            
+            const baseUrl = window.location.origin + window.location.pathname;
+            const inviteUrl = `${baseUrl}?api=${encodeURIComponent(apiUrl)}&trip=${encodeURIComponent(currentTrip)}`;
+            
+            // 加入 Try-Catch 防止 clipboard API 被瀏覽器安全政策擋下
+            try {
+                navigator.clipboard.writeText(inviteUrl).then(() => {
+                    showAlert('🎉 專屬邀請連結已複製！\n請直接貼到 Line 傳給旅伴，他們點開就能自動登入囉！');
+                }).catch(err => {
+                    showPrompt('請手動複製以下網址：', inviteUrl, () => {});
+                });
+            } catch (err) {
+                showPrompt('請手動複製以下網址：', inviteUrl, () => {});
+            }
+        }
+
+        function saveLocalData() {
+            safeSetItem('localShoppingList', localShoppingList);
+            safeSetItem('localExpenseList', localExpenseList);
+        }
+    </script>
+</body>
+</html>
