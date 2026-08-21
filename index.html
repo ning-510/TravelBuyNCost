@@ -100,6 +100,7 @@
                                 <select id="shop-category" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme">
                                     <option>美妝</option>
                                     <option>藥品</option>
+                                    <option>電器</option>
                                     <option>居家用品</option>
                                     <option>衣物</option>
                                     <option>食物</option>
@@ -450,6 +451,8 @@
                             amount: item.amount,
                             checked: item.checked
                         }));
+                    } else {
+                        localShoppingList = [];
                     }
 
                     if (result.expenses && result.expenses.length > 0) {
@@ -463,6 +466,8 @@
                             note: item.note,
                             rate: item.localAmount ? (item.ntdAmount / item.localAmount) : 1
                         }));
+                    } else {
+                        localExpenseList = [];
                     }
 
                     saveLocalData();
@@ -554,7 +559,6 @@
                 saveLocalData();
                 renderShoppingList();
                 
-                // 同步更新雲端狀態
                 if (apiUrl) {
                     try {
                         const formData = new FormData();
@@ -689,7 +693,7 @@
                     </button>
                     <div class="w-24 flex-shrink-0 space-y-2">
                         <select id="bulk-cat-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-xs border outline-none focus-ring-theme">
-                            <option>美妝</option><option>藥品</option><option>居家用品</option>
+                            <option>美妝</option><option>藥品</option><option>電器</option><option>居家用品</option>
                             <option>衣物</option><option>食物</option><option>伴手禮</option>
                             <option>代購</option><option>其他</option>
                         </select>
