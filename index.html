@@ -110,9 +110,14 @@
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">預估金額 (<span class="currency-label">NTD</span>)</label>
-                                <input type="number" id="shop-price" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="金額">
+                                <label class="block text-sm font-medium text-[#7a7873] mb-1.5">數量</label>
+                                <input type="number" id="shop-qty" value="1" min="1" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="數量">
                             </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-[#7a7873] mb-1.5">預估金額 (<span class="currency-label">NTD</span>)</label>
+                            <input type="number" id="shop-price" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border focus:ring-2 outline-none text-sm focus-ring-theme" placeholder="金額">
                         </div>
                         
                         <div>
@@ -263,6 +268,7 @@
         <div class="bg-white rounded-2xl w-10/12 max-w-sm p-6 shadow-2xl transform scale-95 transition-transform duration-300" id="app-modal-card">
             <h3 id="modal-title" class="text-lg font-bold text-[#5c5a58] mb-1 hidden">提示</h3>
             <p id="modal-message" class="text-sm text-[#7a7873] mb-4 leading-relaxed"></p>
+            <div id="modal-content-area"></div>
             <input type="text" id="modal-input" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-3 border outline-none text-sm mb-5 hidden focus:ring-2 focus-ring-theme transition-shadow" placeholder="">
             <div class="flex justify-end gap-3 mt-2" id="modal-buttons"></div>
         </div>
@@ -310,6 +316,7 @@
         const modalTitle = document.getElementById('modal-title');
         const modalMessage = document.getElementById('modal-message');
         const modalInput = document.getElementById('modal-input');
+        const modalContentArea = document.getElementById('modal-content-area');
         const modalButtons = document.getElementById('modal-buttons');
 
         function openModal() {
@@ -329,6 +336,7 @@
                 modal.classList.remove('flex');
                 modalInput.classList.add('hidden');
                 modalTitle.classList.add('hidden');
+                modalContentArea.innerHTML = '';
                 modalInput.value = '';
             }, 300);
         }
@@ -336,6 +344,7 @@
         function showAlert(msg) {
             modalMessage.innerText = msg;
             modalInput.classList.add('hidden');
+            modalContentArea.innerHTML = '';
             modalButtons.innerHTML = `<button onclick="closeModal()" class="px-5 py-2.5 bg-theme text-white rounded-xl text-sm font-medium w-full active:scale-95 transition-transform">確定</button>`;
             openModal();
         }
@@ -343,6 +352,7 @@
         function showConfirm(msg, onConfirm) {
             modalMessage.innerText = msg;
             modalInput.classList.add('hidden');
+            modalContentArea.innerHTML = '';
             modalButtons.innerHTML = `
                 <button onclick="closeModal()" class="px-5 py-2.5 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">取消</button>
                 <button id="modal-btn-confirm" class="px-5 py-2.5 bg-red-400 text-white rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">確定</button>
@@ -357,6 +367,7 @@
         function showPrompt(msg, defaultValue, onConfirm) {
             modalMessage.innerText = msg;
             modalInput.classList.remove('hidden');
+            modalContentArea.innerHTML = '';
             modalInput.value = defaultValue || '';
             modalButtons.innerHTML = `
                 <button onclick="closeModal()" class="px-5 py-2.5 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1 active:scale-95 transition-transform">取消</button>
@@ -388,7 +399,7 @@
             addBulkItemRow();
 
             if (apiUrl) {
-                syncDataFromCloud(true); // 自動背景同步
+                syncDataFromCloud(true);
             }
         };
 
@@ -423,7 +434,6 @@
             activeBtn.classList.add(`border-[${themes[tabId].color}]`, 'text-[#5c5a58]');
         }
 
-        // --- 雲端雙向同步機制 ---
         async function syncDataFromCloud(isSilent = false) {
             if (!apiUrl || !apiUrl.startsWith('http')) {
                 if (!isSilent) showAlert('⚠️ 尚未設定 API 網址，無法同步！');
@@ -448,6 +458,7 @@
                             category: item.category,
                             name: item.name,
                             url: item.url,
+                            quantity: item.quantity || 1,
                             amount: item.amount,
                             checked: item.checked
                         }));
@@ -522,6 +533,7 @@
 
         async function addShoppingItem() {
             const cat = document.getElementById('shop-category').value;
+            const qty = parseInt(document.getElementById('shop-qty').value) || 1;
             const price = document.getElementById('shop-price').value || 0;
             const name = document.getElementById('shop-name').value;
             const url = document.getElementById('shop-url').value;
@@ -529,7 +541,7 @@
             if (!name) return showAlert('請填寫品名！');
 
             const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
-            const rowData = [time, cat, name, url, 1, price, false];
+            const rowData = [time, cat, name, url, qty, price, false];
 
             const success = await sendToGoogleSheet('購物清單', 'append', rowData, 'btn-add-shopping');
             
@@ -540,6 +552,7 @@
                     category: cat,
                     name: name,
                     url: url,
+                    quantity: qty,
                     amount: price,
                     checked: false
                 });
@@ -549,7 +562,84 @@
                 document.getElementById('shop-price').value = '';
                 document.getElementById('shop-name').value = '';
                 document.getElementById('shop-url').value = '';
+                document.getElementById('shop-qty').value = '1';
             }
+        }
+
+        function editShoppingItem(id) {
+            const item = localShoppingList.find(i => i.id === id);
+            if(!item) return;
+
+            modalMessage.innerText = "編輯購物商品";
+            modalInput.classList.add('hidden');
+            
+            const categories = ['美妝', '藥品', '電器', '居家用品', '衣物', '食物', '伴手禮', '代購', '其他'];
+            const catOptions = categories.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('');
+
+            modalContentArea.innerHTML = `
+                <div class="space-y-3 text-left mb-5">
+                    <div>
+                        <label class="block text-xs font-medium text-[#7a7873] mb-1">分類</label>
+                        <select id="edit-shop-cat" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">${catOptions}</select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">數量</label>
+                            <input type="number" id="edit-shop-qty" value="${item.quantity || 1}" min="1" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">金額 (${currentCurrency})</label>
+                            <input type="number" id="edit-shop-price" value="${item.amount || 0}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#7a7873] mb-1">品名</label>
+                        <input type="text" id="edit-shop-name" value="${item.name}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#7a7873] mb-1">參考網址</label>
+                        <input type="url" id="edit-shop-url" value="${item.url || ''}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                    </div>
+                </div>
+            `;
+
+            modalButtons.innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1">取消</button>
+                <button id="modal-btn-save-edit" class="px-4 py-2 bg-theme text-white rounded-xl text-sm font-medium flex-1">儲存修改</button>
+            `;
+
+            document.getElementById('modal-btn-save-edit').onclick = async () => {
+                const newCat = document.getElementById('edit-shop-cat').value;
+                const newQty = parseInt(document.getElementById('edit-shop-qty').value) || 1;
+                const newPrice = document.getElementById('edit-shop-price').value || 0;
+                const newName = document.getElementById('edit-shop-name').value;
+                const newUrl = document.getElementById('edit-shop-url').value;
+
+                if (!newName) return showAlert('品名不能為空白！');
+
+                item.category = newCat;
+                item.quantity = newQty;
+                item.amount = newPrice;
+                item.name = newName;
+                item.url = newUrl;
+
+                saveLocalData();
+                renderShoppingList();
+                closeModal();
+
+                if (apiUrl) {
+                    try {
+                        const formData = new FormData();
+                        formData.append('sheetName', `${currentTrip}_購物清單`);
+                        formData.append('action', 'updateItem');
+                        formData.append('itemTime', item.time);
+                        formData.append('newItemData', JSON.stringify([item.time, item.category, item.name, item.url, item.quantity, item.amount, item.checked]));
+                        await fetch(apiUrl, { method: 'POST', body: formData });
+                    } catch(e) {}
+                }
+            };
+
+            openModal();
         }
 
         async function toggleShoppingItem(id) {
@@ -635,13 +725,19 @@
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2 mb-1">
                             <span onclick="filterShopping('${item.category}')" class="text-[10px] bg-[#e1dfda] text-[#7a7873] px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme hover:text-white transition-colors">${item.category}</span>
+                            <span class="text-[10px] bg-theme-light text-theme px-1.5 py-0.5 rounded font-bold">數量: ${item.quantity || 1}</span>
                         </div>
                         <h4 class="text-sm font-medium truncate ${checkedClass}">${item.name}</h4>
                         <p class="text-xs text-[#a3a19c] mt-0.5 font-medium">${currentCurrency} ${item.amount}</p>
                     </div>
-                    <button onclick="deleteShoppingItem('${item.id}')" class="text-[#d1cfcb] hover:text-red-400 transition-colors p-2">
-                        <span class="material-icons-round text-[18px]">delete_outline</span>
-                    </button>
+                    <div class="flex items-center gap-1">
+                        <button onclick="editShoppingItem('${item.id}')" class="text-[#a3a19c] hover:text-theme transition-colors p-1.5" title="編輯">
+                            <span class="material-icons-round text-[18px]">edit</span>
+                        </button>
+                        <button onclick="deleteShoppingItem('${item.id}')" class="text-[#d1cfcb] hover:text-red-400 transition-colors p-1.5" title="刪除">
+                            <span class="material-icons-round text-[18px]">delete_outline</span>
+                        </button>
+                    </div>
                 </div>`;
             }).join('');
         }
