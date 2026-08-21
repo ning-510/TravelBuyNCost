@@ -235,20 +235,9 @@
                 </div>
             </div>
 
-            <!-- 4. Settings View -->
+            <!-- 4. Settings View (無邀請連結版本) -->
             <div id="view-settings" class="hidden p-5 space-y-6 pb-12">
                 
-                <!-- 邀請連結功能 -->
-                <div class="bg-theme-light p-5 rounded-2xl border border-theme shadow-sm">
-                    <h2 class="text-sm font-bold text-theme flex items-center gap-2 mb-2">
-                        <span class="material-icons-round text-base">group_add</span> 邀請旅伴加入
-                    </h2>
-                    <p class="text-xs text-[#7a7873] mb-4">將專屬連結傳給朋友，他們點開即可自動登入此行程，不需手動設定 API。</p>
-                    <button onclick="generateInviteLink()" class="w-full bg-white text-theme border border-theme py-2.5 rounded-xl text-sm font-medium active:scale-[0.98] transition-transform">
-                        複製專屬邀請連結
-                    </button>
-                </div>
-
                 <!-- API & Trip Settings -->
                 <div class="bg-white p-5 rounded-2xl border border-[#e1dfda] shadow-sm">
                     <h2 class="text-sm font-semibold mb-4 text-[#7a7873] border-b border-[#e1dfda] pb-2">資料庫連線設定</h2>
@@ -301,17 +290,48 @@
     </div>
 
     <script>
-        // --- STREAMING_CHUNK:初始化狀態與變數... ---
+        // --- STREAMING_CHUNK:初始化與安全資料存取... ---
+        // 防崩潰的 localStorage 讀取
+        function safeGetItem(key, defaultValue) {
+            try {
+                const item = localStorage.getItem(key);
+                if (item === null) return defaultValue;
+                if (typeof defaultValue === 'object' && defaultValue !== null) {
+                    try {
+                        return JSON.parse(item);
+                    } catch (e) {
+                        return defaultValue; // JSON 解析失敗退回預設值
+                    }
+                }
+                return item;
+            } catch (e) {
+                console.warn(`讀取 ${key} 失敗:`, e);
+                return defaultValue;
+            }
+        }
+
+        function safeSetItem(key, value) {
+            try {
+                if (typeof value === 'object') {
+                    localStorage.setItem(key, JSON.stringify(value));
+                } else {
+                    localStorage.setItem(key, value);
+                }
+            } catch (e) {
+                console.warn('您的瀏覽器目前可能處於無痕模式或阻擋了暫存功能:', e);
+            }
+        }
+
         // State Management
         let currentTab = 'shopping';
         let bulkItems = [];
-        let companions = JSON.parse(localStorage.getItem('companions')) || ['自己'];
-        let currentTrip = localStorage.getItem('tripName') || '2026FAMILY_TRIP';
-        let currentCurrency = localStorage.getItem('currencySymbol') || 'NTD';
-        let apiUrl = localStorage.getItem('apiUrl') || '';
+        let companions = safeGetItem('companions', ['自己']);
+        let currentTrip = safeGetItem('tripName', '2026FAMILY_TRIP');
+        let currentCurrency = safeGetItem('currencySymbol', 'NTD');
+        let apiUrl = safeGetItem('apiUrl', '');
         
-        let localShoppingList = JSON.parse(localStorage.getItem('localShoppingList')) || [];
-        let localExpenseList = JSON.parse(localStorage.getItem('localExpenseList')) || [];
+        let localShoppingList = safeGetItem('localShoppingList', []);
+        let localExpenseList = safeGetItem('localExpenseList', []);
         let currentFilter = 'all';
 
         // Theme Colors configuration
@@ -334,7 +354,6 @@
         function openModal() {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            // Small delay to allow display:flex to apply before animating opacity/transform
             setTimeout(() => {
                 modal.classList.remove('opacity-0');
                 modalCard.classList.remove('scale-95');
@@ -350,7 +369,7 @@
                 modalInput.classList.add('hidden');
                 modalTitle.classList.add('hidden');
                 modalInput.value = '';
-            }, 300); // match transition duration
+            }, 300);
         }
 
         function showAlert(msg) {
@@ -388,29 +407,12 @@
                 if(onConfirm) onConfirm(val);
             };
             openModal();
-            // Auto focus input
             setTimeout(() => modalInput.focus(), 100);
         }
 
         // --- STREAMING_CHUNK:頁面載入與初始化... ---
         window.onload = () => {
-            const urlParams = new URLSearchParams(window.location.search);
-            const urlApi = urlParams.get('api');
-            const urlTrip = urlParams.get('trip');
-            
-            if (urlApi) {
-                apiUrl = urlApi;
-                localStorage.setItem('apiUrl', apiUrl);
-            }
-            if (urlTrip) {
-                currentTrip = urlTrip;
-                localStorage.setItem('tripName', currentTrip);
-            }
-            
-            if (urlApi || urlTrip) {
-                window.history.replaceState({}, document.title, window.location.pathname);
-                showAlert(`✅ 成功載入旅遊代碼：${currentTrip}`);
-            }
+            // (移除自動載入參數邏輯)
 
             // Sync Settings UI
             document.getElementById('setting-trip-name').value = currentTrip;
@@ -464,7 +466,7 @@
         // --- STREAMING_CHUNK:處理 Google Sheets API 連線... ---
         async function sendToGoogleSheet(sheetSuffix, action, dataObj, btnId) {
             if (!apiUrl || !apiUrl.startsWith('http')) {
-                showAlert('⚠️ 尚未設定正確的 API 網址！\n請先到「設定」頁面貼上開頭為 https 的 Google Apps Script 網址。');
+                showAlert('⚠️ 尚未設定正確的 API 網址！\n請先到「設定」頁面填寫您的 Google Apps Script 網址。');
                 return false;
             }
 
@@ -474,15 +476,12 @@
             const sheetName = `${currentTrip}_${sheetSuffix}`;
             
             try {
-                // 為了避免 JSON.stringify 產生的特殊字元在 URL 傳遞時出錯，我們改用 FormData 搭配 POST，
-                // 這也是最標準、最不容易被 Google 擋參數的方式。
-                
+                // 使用 FormData 以 POST 方式傳送，配合 GAS 的 doPost
                 const formData = new FormData();
                 formData.append('sheetName', sheetName);
                 formData.append('action', action);
                 formData.append('data', JSON.stringify(dataObj));
 
-                // 移除 no-cors，改為跨域最穩定的 POST 請求
                 const response = await fetch(apiUrl, {
                     method: 'POST',
                     body: formData
@@ -492,7 +491,6 @@
                     throw new Error(`伺服器回應錯誤: ${response.status}`);
                 }
 
-                // 嘗試解析後端回傳的結果，如果成功就是真的寫進表格了！
                 const result = await response.json();
                 
                 if(btn) btn.classList.remove('is-loading');
@@ -501,15 +499,14 @@
                     return true;
                 } else {
                      showAlert(`⚠️ 表格寫入失敗：${result.error || '未知錯誤'}`);
-                     return true; // 依然回傳 true 讓前端畫面能新增，避免使用者卡住，但跳出警告
+                     return true; 
                 }
 
             } catch (error) {
                 console.error("API 連線錯誤:", error);
                 if(btn) btn.classList.remove('is-loading');
                 
-                // 放棄複雜說明，直接給最關鍵的排解步驟
-                showAlert(`⚠️ 連線異常\n這通常是因為您修改了 Apps Script 卻沒有「部署新版本」。\n\n解決方法：\n1. 回到 Apps Script\n2. 點擊「部署 > 管理部署作業」\n3. 點擊鉛筆圖示編輯\n4. 版本選擇「建立新版本」！\n5. 點擊部署。\n\n(註：您的資料已安全暫存在手機上)`);
+                showAlert(`⚠️ 連線異常 (CORS 或網址錯誤)\n\n若您確定有貼上網址，請回到 Apps Script 確認是否有：\n1. 點擊「部署 > 管理部署作業」\n2. 點擊鉛筆編輯\n3. 版本選擇「建立新版本」！`);
                 return true; 
             }
         }
@@ -558,9 +555,11 @@
         }
 
         function deleteShoppingItem(id) {
-            localShoppingList = localShoppingList.filter(i => i.id !== id);
-            saveLocalData();
-            renderShoppingList();
+            showConfirm('確定要刪除這個商品嗎？', () => {
+                localShoppingList = localShoppingList.filter(i => i.id !== id);
+                saveLocalData();
+                renderShoppingList();
+            });
         }
 
         function filterShopping(cat) {
@@ -646,6 +645,7 @@
                 document.getElementById('quick-name').value = '';
                 document.getElementById('quick-amount').value = '';
                 document.getElementById('quick-note').value = '';
+                showAlert('✅ 記帳成功！');
             }
         }
 
@@ -747,9 +747,11 @@
         }
 
         function deleteExpense(id) {
-            localExpenseList = localExpenseList.filter(i => i.id !== id);
-            saveLocalData();
-            renderExpenseList();
+            showConfirm('確定要刪除這筆花費嗎？', () => {
+                localExpenseList = localExpenseList.filter(i => i.id !== id);
+                saveLocalData();
+                renderExpenseList();
+            });
         }
 
         function renderExpenseList() {
@@ -822,7 +824,7 @@
                     companions.push(name.trim());
                     renderCompanions();
                     updatePayerDropdowns();
-                    localStorage.setItem('companions', JSON.stringify(companions));
+                    safeSetItem('companions', companions);
                 }
             });
         }
@@ -839,7 +841,7 @@
                         companions[index] = newName.trim();
                         renderCompanions();
                         updatePayerDropdowns();
-                        localStorage.setItem('companions', JSON.stringify(companions));
+                        safeSetItem('companions', companions);
                     }
                 }
             });
@@ -852,7 +854,7 @@
                 companions = companions.filter(c => c !== name);
                 renderCompanions();
                 updatePayerDropdowns();
-                localStorage.setItem('companions', JSON.stringify(companions));
+                safeSetItem('companions', companions);
             });
         }
 
@@ -882,19 +884,6 @@
             document.querySelectorAll('.currency-label').forEach(el => el.innerText = currentCurrency);
         }
 
-        function safeSetItem(key, value) {
-            try {
-                // 如果是陣列或物件，自動轉成字串儲存
-                if (typeof value === 'object') {
-                    localStorage.setItem(key, JSON.stringify(value));
-                } else {
-                    localStorage.setItem(key, value);
-                }
-            } catch (e) {
-                console.warn('您的瀏覽器目前可能處於無痕模式或阻擋了暫存功能:', e);
-            }
-        }
-
         function saveSettings() {
             apiUrl = document.getElementById('setting-api-url').value;
             currentTrip = document.getElementById('setting-trip-name').value || '2026FAMILY_TRIP';
@@ -909,27 +898,7 @@
             updateCurrencyLabels();
             checkConnection();
             
-            showAlert('設定已儲存！');
-        }
-
-        function generateInviteLink() {
-            if (!apiUrl) {
-                return showAlert('請先填寫並儲存您的 API 網址，才能產生邀請連結喔！');
-            }
-            
-            const baseUrl = window.location.origin + window.location.pathname;
-            const inviteUrl = `${baseUrl}?api=${encodeURIComponent(apiUrl)}&trip=${encodeURIComponent(currentTrip)}`;
-            
-            // 加入 Try-Catch 防止 clipboard API 被瀏覽器安全政策擋下
-            try {
-                navigator.clipboard.writeText(inviteUrl).then(() => {
-                    showAlert('🎉 專屬邀請連結已複製！\n請直接貼到 Line 傳給旅伴，他們點開就能自動登入囉！');
-                }).catch(err => {
-                    showPrompt('請手動複製以下網址：', inviteUrl, () => {});
-                });
-            } catch (err) {
-                showPrompt('請手動複製以下網址：', inviteUrl, () => {});
-            }
+            showAlert('設定已成功儲存！');
         }
 
         function saveLocalData() {
