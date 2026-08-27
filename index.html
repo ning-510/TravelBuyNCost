@@ -469,6 +469,7 @@
                             url: item.url,
                             quantity: item.quantity || 1,
                             amount: item.amount,
+                            boughtAmount: item.boughtAmount || '',
                             checked: item.checked
                         }));
                     } else {
@@ -550,7 +551,7 @@
             if (!name) return showAlert('請填寫品名！');
 
             const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
-            const rowData = [time, cat, name, url, qty, price, false];
+            const rowData = [time, cat, name, url, qty, price, '', false];
 
             localShoppingList.unshift({
                 id: Date.now().toString(),
@@ -560,6 +561,7 @@
                 url: url,
                 quantity: qty,
                 amount: price,
+                boughtAmount: '',
                 checked: false
             });
             saveLocalData();
@@ -589,14 +591,18 @@
                         <label class="block text-xs font-medium text-[#7a7873] mb-1">分類</label>
                         <select id="edit-shop-cat" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">${catOptions}</select>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
+                    <div class="grid grid-cols-3 gap-2">
                         <div>
                             <label class="block text-xs font-medium text-[#7a7873] mb-1">數量</label>
                             <input type="number" id="edit-shop-qty" value="${item.quantity || 1}" min="1" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
                         </div>
                         <div>
-                            <label class="block text-xs font-medium text-[#7a7873] mb-1">金額 (${currentCurrency})</label>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">預估金額</label>
                             <input type="number" id="edit-shop-price" value="${item.amount || 0}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">買入金額</label>
+                            <input type="number" id="edit-shop-bought" value="${item.boughtAmount || ''}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm" placeholder="實際金額">
                         </div>
                     </div>
                     <div>
@@ -619,6 +625,7 @@
                 const newCat = document.getElementById('edit-shop-cat').value;
                 const newQty = parseInt(document.getElementById('edit-shop-qty').value) || 1;
                 const newPrice = document.getElementById('edit-shop-price').value || 0;
+                const newBought = document.getElementById('edit-shop-bought').value;
                 const newName = document.getElementById('edit-shop-name').value;
                 const newUrl = document.getElementById('edit-shop-url').value;
 
@@ -627,6 +634,7 @@
                 item.category = newCat;
                 item.quantity = newQty;
                 item.amount = newPrice;
+                item.boughtAmount = newBought;
                 item.name = newName;
                 item.url = newUrl;
 
@@ -640,10 +648,73 @@
                         formData.append('sheetName', `${currentTrip}_購物清單`);
                         formData.append('action', 'updateItem');
                         formData.append('itemTime', item.time);
-                        formData.append('newItemData', JSON.stringify([item.time, item.category, item.name, item.url, item.quantity, item.amount, item.checked]));
+                        formData.append('newItemData', JSON.stringify([item.time, item.category, item.name, item.url, item.quantity, item.amount, item.boughtAmount, item.checked]));
                         await fetch(apiUrl, { method: 'POST', body: formData });
                     } catch(e) {}
                 }
+            };
+
+            openModal();
+        }
+
+        // Quick record bought item directly to expenses
+        function recordBoughtItem(id) {
+            const item = localShoppingList.find(i => i.id === id);
+            if (!item) return;
+
+            const defaultAmount = item.boughtAmount || item.amount || '';
+            const payerOptions = companions.map(c => `<option value="${c}">${c}</option>`).join('');
+
+            modalMessage.innerText = `將「${item.name}」記入記帳本`;
+            modalInput.classList.add('hidden');
+            modalContentArea.innerHTML = `
+                <div class="space-y-3 text-left mb-5">
+                    <div>
+                        <label class="block text-xs font-medium text-[#7a7873] mb-1">實際買入金額 (${currentCurrency})</label>
+                        <input type="number" id="quick-bought-amt" value="${defaultAmount}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm" placeholder="輸入金額">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">付款人</label>
+                            <select id="quick-bought-payer" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">${payerOptions}</select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">匯率 (選填)</label>
+                            <input type="number" id="quick-bought-rate" value="1" step="0.001" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            modalButtons.innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 bg-[#f5f4f1] text-[#7a7873] rounded-xl text-sm font-medium flex-1">取消</button>
+                <button id="modal-btn-confirm-record" class="px-4 py-2 bg-theme text-white rounded-xl text-sm font-medium flex-1">確認記帳</button>
+            `;
+
+            document.getElementById('modal-btn-confirm-record').onclick = async () => {
+                const amtStr = document.getElementById('quick-bought-amt').value;
+                const payer = document.getElementById('quick-bought-payer').value;
+                const rateStr = document.getElementById('quick-bought-rate').value;
+
+                if (!amtStr) return showAlert('請填寫金額！');
+
+                const localAmt = parseFloat(amtStr) || 0;
+                const rate = parseFloat(rateStr) || 1;
+                const ntdAmt = Math.round(localAmt * rate);
+                const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
+
+                item.boughtAmount = localAmt;
+                item.checked = true;
+                saveLocalData();
+                renderShoppingList();
+                closeModal();
+
+                // Add to local expense list
+                addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (購物清單轉入)`, rate);
+                showAlert('✅ 已成功將此商品記錄至記帳本！');
+
+                // Send to Google sheets
+                sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
             };
 
             openModal();
@@ -715,7 +786,6 @@
                 return `<button onclick="filterShopping('${cat}')" class="flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${style}">${label}</button>`;
             }).join('');
 
-            // Apply both category filter and keyword search filter
             let displayList = currentFilter === 'all' ? localShoppingList : localShoppingList.filter(i => i.category === currentFilter);
             
             if (searchQuery) {
@@ -729,7 +799,7 @@
 
             listEl.innerHTML = displayList.map(item => {
                 const checkedClass = item.checked ? 'line-through text-[#d1cfcb]' : 'text-[#5c5a58]';
-                const checkedBg = item.checked ? 'bg-[#fcfbf9] opacity-75' : 'bg-white';
+                const checkedBg = item.checked ? 'bg-[#fcfbf9] opacity-80' : 'bg-white';
                 
                 let mediaHtml = '';
                 if (item.url) {
@@ -740,6 +810,10 @@
                     }
                 }
 
+                let boughtTag = item.boughtAmount ? 
+                    `<span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">買入: ${currentCurrency} ${item.boughtAmount}</span>` : 
+                    `<button onclick="recordBoughtItem('${item.id}')" class="text-[10px] bg-theme-light text-theme px-2 py-0.5 rounded font-bold hover:bg-theme hover:text-white transition-colors flex items-center gap-0.5"><span class="material-icons-round text-[12px]">receipt</span> 記帳</button>`;
+
                 return `
                 <div class="flex items-center gap-3 p-3.5 rounded-xl border border-[#e1dfda] transition-all shadow-sm ${checkedBg}">
                     <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleShoppingItem('${item.id}')" 
@@ -748,10 +822,11 @@
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2 mb-1">
                             <span onclick="filterShopping('${item.category}')" class="text-[10px] bg-[#e1dfda] text-[#7a7873] px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme hover:text-white transition-colors">${item.category}</span>
-                            <span class="text-[10px] bg-theme-light text-theme px-1.5 py-0.5 rounded font-bold">數量: ${item.quantity || 1}</span>
+                            <span class="text-[10px] bg-[#f5f4f1] text-[#7a7873] px-1.5 py-0.5 rounded">數量: ${item.quantity || 1}</span>
+                            ${boughtTag}
                         </div>
                         <h4 class="text-sm font-medium truncate ${checkedClass}">${item.name}</h4>
-                        <p class="text-xs text-[#a3a19c] mt-0.5 font-medium">${currentCurrency} ${item.amount}</p>
+                        <p class="text-xs text-[#a3a19c] mt-0.5 font-medium">預估: ${currentCurrency} ${item.amount}</p>
                     </div>
                     <div class="flex items-center gap-1">
                         <button onclick="editShoppingItem('${item.id}')" class="text-[#a3a19c] hover:text-theme transition-colors p-1.5" title="編輯">
