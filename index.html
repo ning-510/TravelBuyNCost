@@ -143,6 +143,14 @@
                         <span id="shop-count" class="bg-[#e1dfda] px-2 py-0.5 rounded text-xs">0</span>
                     </h3>
                     
+                    <!-- Search Input -->
+                    <div class="relative mb-3">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[#a3a19c]">
+                            <span class="material-icons-round text-lg">search</span>
+                        </span>
+                        <input type="text" id="shop-search" oninput="handleSearchInput()" class="w-full bg-white border border-[#e1dfda] rounded-xl pl-10 pr-4 py-2.5 text-sm outline-none focus:ring-2 focus-ring-theme transition-all shadow-sm" placeholder="搜尋商品名稱...">
+                    </div>
+
                     <div class="flex overflow-x-auto hide-scrollbar gap-2 mb-4 pb-1" id="shopping-filters"></div>
 
                     <div id="shopping-list" class="space-y-3"></div>
@@ -303,6 +311,7 @@
         let localShoppingList = safeGetItem('localShoppingList', []);
         let localExpenseList = safeGetItem('localExpenseList', []);
         let currentFilter = 'all';
+        let searchQuery = '';
 
         const themes = {
             'shopping': { color: '#8ba3a0', light: '#e4ebe9', text: '#5c5a58' },
@@ -685,6 +694,12 @@
             renderShoppingList();
         }
 
+        function handleSearchInput() {
+            const searchInput = document.getElementById('shop-search');
+            searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            renderShoppingList();
+        }
+
         function renderShoppingList() {
             const listEl = document.getElementById('shopping-list');
             const filterEl = document.getElementById('shopping-filters');
@@ -700,8 +715,18 @@
                 return `<button onclick="filterShopping('${cat}')" class="flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${style}">${label}</button>`;
             }).join('');
 
-            const displayList = currentFilter === 'all' ? localShoppingList : localShoppingList.filter(i => i.category === currentFilter);
+            // Apply both category filter and keyword search filter
+            let displayList = currentFilter === 'all' ? localShoppingList : localShoppingList.filter(i => i.category === currentFilter);
             
+            if (searchQuery) {
+                displayList = displayList.filter(i => (i.name || '').toLowerCase().includes(searchQuery));
+            }
+            
+            if (displayList.length === 0) {
+                listEl.innerHTML = '<p class="text-xs text-center text-[#a3a19c] py-6">沒有找到符合的商品</p>';
+                return;
+            }
+
             listEl.innerHTML = displayList.map(item => {
                 const checkedClass = item.checked ? 'line-through text-[#d1cfcb]' : 'text-[#5c5a58]';
                 const checkedBg = item.checked ? 'bg-[#fcfbf9] opacity-75' : 'bg-white';
