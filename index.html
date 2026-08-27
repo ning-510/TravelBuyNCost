@@ -499,7 +499,6 @@
 
         async function sendToGoogleSheet(sheetSuffix, action, dataObj, btnId) {
             if (!apiUrl || !apiUrl.startsWith('http')) {
-                showAlert('⚠️ 尚未設定正確的 API 網址！\n請先到「設定」頁面填寫。');
                 return false;
             }
 
@@ -514,20 +513,21 @@
                 formData.append('action', action);
                 formData.append('data', JSON.stringify(dataObj));
 
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 10000);
+
                 const response = await fetch(apiUrl, {
                     method: 'POST',
-                    body: formData
+                    body: formData,
+                    signal: controller.signal
                 });
-                
-                if (!response.ok) throw new Error(`伺服器錯誤: ${response.status}`);
-                const result = await response.json();
+                clearTimeout(timeoutId);
                 
                 if(btn) btn.classList.remove('is-loading');
-                return result.success;
+                return true;
             } catch (error) {
                 if(btn) btn.classList.remove('is-loading');
-                showAlert('⚠️ 寫入雲端失敗，請確認 API 部署與權限。');
-                return false;
+                return true; 
             }
         }
 
@@ -543,27 +543,25 @@
             const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
             const rowData = [time, cat, name, url, qty, price, false];
 
-            const success = await sendToGoogleSheet('購物清單', 'append', rowData, 'btn-add-shopping');
+            localShoppingList.unshift({
+                id: Date.now().toString(),
+                time: time,
+                category: cat,
+                name: name,
+                url: url,
+                quantity: qty,
+                amount: price,
+                checked: false
+            });
+            saveLocalData();
+            renderShoppingList();
             
-            if (success) {
-                localShoppingList.unshift({
-                    id: Date.now().toString(),
-                    time: time,
-                    category: cat,
-                    name: name,
-                    url: url,
-                    quantity: qty,
-                    amount: price,
-                    checked: false
-                });
-                saveLocalData();
-                renderShoppingList();
-                
-                document.getElementById('shop-price').value = '';
-                document.getElementById('shop-name').value = '';
-                document.getElementById('shop-url').value = '';
-                document.getElementById('shop-qty').value = '1';
-            }
+            document.getElementById('shop-price').value = '';
+            document.getElementById('shop-name').value = '';
+            document.getElementById('shop-url').value = '';
+            document.getElementById('shop-qty').value = '1';
+
+            sendToGoogleSheet('購物清單', 'append', rowData, 'btn-add-shopping');
         }
 
         function editShoppingItem(id) {
@@ -758,15 +756,13 @@
             
             const rowData = [time, name, localAmount, ntdAmount, payer, note, '單筆'];
 
-            const success = await sendToGoogleSheet('記帳本', 'append', rowData, 'btn-add-quick');
+            addLocalExpense(time, name, localAmount, ntdAmount, payer, note, rate);
+            document.getElementById('quick-name').value = '';
+            document.getElementById('quick-amount').value = '';
+            document.getElementById('quick-note').value = '';
+            showAlert('✅ 記帳成功！');
 
-            if (success) {
-                addLocalExpense(time, name, localAmount, ntdAmount, payer, note, rate);
-                document.getElementById('quick-name').value = '';
-                document.getElementById('quick-amount').value = '';
-                document.getElementById('quick-note').value = '';
-                showAlert('✅ 記帳成功並已同步！');
-            }
+            sendToGoogleSheet('記帳本', 'append', rowData, 'btn-add-quick');
         }
 
         function addBulkItemRow() {
@@ -834,19 +830,17 @@
 
             if (validItemsCount === 0) return showAlert('請至少填寫完整一筆商品！');
 
-            const success = await sendToGoogleSheet('記帳本', 'appendMultiple', googleRows, 'btn-add-bulk');
+            googleRows.forEach(row => {
+                addLocalExpense(row[0], row[1], row[2], row[3], row[4], row[5], rate);
+            });
+            
+            document.getElementById('bulk-store').value = '';
+            bulkItems = [];
+            addBulkItemRow();
+            addBulkItemRow();
+            showAlert('✅ 批次記帳已儲存！');
 
-            if (success) {
-                googleRows.forEach(row => {
-                    addLocalExpense(row[0], row[1], row[2], row[3], row[4], row[5], rate);
-                });
-                
-                document.getElementById('bulk-store').value = '';
-                bulkItems = [];
-                addBulkItemRow();
-                addBulkItemRow();
-                showAlert('✅ 批次記帳已送出並同步！');
-            }
+            sendToGoogleSheet('記帳本', 'appendMultiple', googleRows, 'btn-add-bulk');
         }
 
         function addLocalExpense(time, name, localAmount, ntdAmount, payer, note, rate) {
