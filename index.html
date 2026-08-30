@@ -657,7 +657,6 @@
             openModal();
         }
 
-        // Quick record bought item directly to expenses
         function recordBoughtItem(id) {
             const item = localShoppingList.find(i => i.id === id);
             if (!item) return;
@@ -709,11 +708,9 @@
                 renderShoppingList();
                 closeModal();
 
-                // Add to local expense list
                 addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (購物清單轉入)`, rate);
                 showAlert('✅ 已成功將此商品記錄至記帳本！');
 
-                // Send to Google sheets
                 sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
             };
 
@@ -1000,7 +997,7 @@
                          amountDisplay = `<div class="text-right">
                                             <div class="font-medium text-[#5c5a58]">${item.localAmount}</div>
                                             <div class="text-[10px] text-[#a3a19c]">NTD ${item.ntdAmount}</div>
-                                          </div>`;
+                                         </div>`;
                     } else {
                          amountDisplay = `<div class="font-medium text-[#5c5a58]">${amountDisplay}</div>`;
                     }
