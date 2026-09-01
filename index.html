@@ -20,6 +20,7 @@
             -webkit-tap-highlight-color: transparent;
         }
 
+        /* 隱藏數字輸入框的上下箭頭 */
         input[type="number"]::-webkit-outer-spin-button,
         input[type="number"]::-webkit-inner-spin-button {
             -webkit-appearance: none;
@@ -29,6 +30,7 @@
             -moz-appearance: textfield;
         }
 
+        /* 隱藏滾動條但保留滾動功能 */
         .hide-scrollbar::-webkit-scrollbar {
             display: none;
         }
@@ -37,12 +39,14 @@
             scrollbar-width: none;
         }
 
+        /* 主題顏色共用語法 */
         .bg-theme { background-color: var(--theme-color); transition: background-color 0.3s; }
         .text-theme { color: var(--theme-color); transition: color 0.3s; }
         .border-theme { border-color: var(--theme-color); transition: border-color 0.3s; }
         .bg-theme-light { background-color: var(--theme-light); transition: background-color 0.3s; }
         .focus-ring-theme:focus { --tw-ring-color: var(--theme-color); }
 
+        /* Loading 動畫 */
         .spinner {
             border: 3px solid rgba(255,255,255,0.3);
             border-radius: 50%;
@@ -92,6 +96,7 @@
             
             <!-- 1. Shopping View -->
             <div id="view-shopping" class="p-5 space-y-6">
+                <!-- 新增商品表單 -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-[#e1dfda]">
                     <div class="space-y-4">
                         <div class="grid grid-cols-2 gap-3">
@@ -137,6 +142,7 @@
                     </div>
                 </div>
 
+                <!-- 待買清單列表 -->
                 <div>
                     <h3 class="text-sm font-bold text-[#7a7873] mb-3 px-1 flex items-center justify-between">
                         待買清單
@@ -159,6 +165,7 @@
 
             <!-- 2. Quick Accounting View -->
             <div id="view-quick" class="hidden p-5 space-y-6">
+                <!-- 快速記帳表單 -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-[#e1dfda]">
                     <div class="space-y-4">
                         <div>
@@ -195,6 +202,7 @@
                     </div>
                 </div>
 
+                <!-- 近期明細列表 -->
                 <div>
                     <h3 class="text-sm font-bold text-[#7a7873] mb-3 px-1">近期明細</h3>
                     <div id="expense-list" class="space-y-4"></div>
@@ -283,6 +291,7 @@
     </div>
 
     <script>
+        // Safely get item from localStorage
         function safeGetItem(key, defaultValue) {
             try {
                 const item = localStorage.getItem(key);
@@ -294,6 +303,7 @@
             } catch (e) { return defaultValue; }
         }
 
+        // Safely set item to localStorage
         function safeSetItem(key, value) {
             try {
                 if (typeof value === 'object') localStorage.setItem(key, JSON.stringify(value));
@@ -301,6 +311,7 @@
             } catch (e) {}
         }
 
+        // State variables
         let currentTab = 'shopping';
         let bulkItems = [];
         let companions = safeGetItem('companions', ['自己']);
@@ -320,6 +331,7 @@
             'settings': { color: '#a69b9e', light: '#edeaeb', text: '#5c5a58' }
         };
 
+        // Modal Elements
         const modal = document.getElementById('app-modal');
         const modalCard = document.getElementById('app-modal-card');
         const modalTitle = document.getElementById('modal-title');
@@ -582,6 +594,7 @@
             modalMessage.innerText = "編輯購物商品";
             modalInput.classList.add('hidden');
             
+            // 加入電器分類
             const categories = ['美妝', '藥品', '電器', '居家用品', '衣物', '食物', '伴手禮', '代購', '其他'];
             const catOptions = categories.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('');
 
@@ -610,7 +623,7 @@
                         <input type="text" id="edit-shop-name" value="${item.name}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-[#7a7873] mb-1">參考網址</label>
+                        <label class="block text-xs font-medium text-[#7a7873] mb-1">參考網址 / 圖片</label>
                         <input type="url" id="edit-shop-url" value="${item.url || ''}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
                     </div>
                 </div>
@@ -631,24 +644,36 @@
 
                 if (!newName) return showAlert('品名不能為空白！');
 
+                // Update local memory
                 item.category = newCat;
                 item.quantity = newQty;
                 item.amount = newPrice;
                 item.boughtAmount = newBought;
                 item.name = newName;
-                item.url = newUrl;
+                item.url = newUrl; // 更新網址
 
                 saveLocalData();
                 renderShoppingList();
                 closeModal();
 
+                // Send EXACTLY 8 elements to Google Sheets to match Code.gs parsing
                 if (apiUrl) {
                     try {
+                        const payloadArray = [
+                            item.time,
+                            item.category,
+                            item.name,
+                            item.url,        // Index 3: URL
+                            item.quantity,
+                            item.amount,
+                            item.boughtAmount,
+                            item.checked
+                        ];
                         const formData = new FormData();
                         formData.append('sheetName', `${currentTrip}_購物清單`);
                         formData.append('action', 'updateItem');
                         formData.append('itemTime', item.time);
-                        formData.append('newItemData', JSON.stringify([item.time, item.category, item.name, item.url, item.quantity, item.amount, item.boughtAmount, item.checked]));
+                        formData.append('newItemData', JSON.stringify(payloadArray));
                         await fetch(apiUrl, { method: 'POST', body: formData });
                     } catch(e) {}
                 }
@@ -762,6 +787,7 @@
             renderShoppingList();
         }
 
+        // Search logic
         function handleSearchInput() {
             const searchInput = document.getElementById('shop-search');
             searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
