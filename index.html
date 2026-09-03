@@ -290,6 +290,16 @@
         </div>
     </div>
 
+    <!-- 圖片放大預覽 Modal -->
+    <div id="image-viewer-modal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-black/80 backdrop-blur-sm opacity-0 transition-opacity duration-300" onclick="closeImageViewer()">
+        <div class="relative w-full h-full p-4 flex justify-center items-center">
+            <button class="absolute top-6 right-6 text-white bg-black/50 rounded-full w-10 h-10 flex items-center justify-center hover:bg-black/70 transition-colors z-10" onclick="closeImageViewer(event)">
+                <span class="material-icons-round text-xl">close</span>
+            </button>
+            <img id="viewer-image" src="" class="max-w-full max-h-[85vh] rounded-lg object-contain shadow-2xl transform scale-95 transition-transform duration-300" onclick="event.stopPropagation()">
+        </div>
+    </div>
+
     <script>
         // Safely get item from localStorage
         function safeGetItem(key, defaultValue) {
@@ -340,6 +350,10 @@
         const modalContentArea = document.getElementById('modal-content-area');
         const modalButtons = document.getElementById('modal-buttons');
 
+        // Image Viewer Modal Elements
+        const imgModal = document.getElementById('image-viewer-modal');
+        const imgViewerImg = document.getElementById('viewer-image');
+
         function openModal() {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -359,6 +373,28 @@
                 modalTitle.classList.add('hidden');
                 modalContentArea.innerHTML = '';
                 modalInput.value = '';
+            }, 300);
+        }
+
+        // 圖片放大功能
+        function openImageViewer(url) {
+            imgViewerImg.src = url;
+            imgModal.classList.remove('hidden');
+            imgModal.classList.add('flex');
+            setTimeout(() => {
+                imgModal.classList.remove('opacity-0');
+                imgViewerImg.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeImageViewer(event) {
+            if (event) event.stopPropagation();
+            imgModal.classList.add('opacity-0');
+            imgViewerImg.classList.add('scale-95');
+            setTimeout(() => {
+                imgModal.classList.add('hidden');
+                imgModal.classList.remove('flex');
+                imgViewerImg.src = '';
             }, 300);
         }
 
@@ -536,7 +572,7 @@
                 formData.append('data', JSON.stringify(dataObj));
 
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 10000);
+                const timeoutId = setTimeout(() => controller.abort(), 30000);
 
                 const response = await fetch(apiUrl, {
                     method: 'POST',
@@ -594,7 +630,6 @@
             modalMessage.innerText = "編輯購物商品";
             modalInput.classList.add('hidden');
             
-            // 加入電器分類
             const categories = ['美妝', '藥品', '電器', '居家用品', '衣物', '食物', '伴手禮', '代購', '其他'];
             const catOptions = categories.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('');
 
@@ -644,26 +679,30 @@
 
                 if (!newName) return showAlert('品名不能為空白！');
 
-                // Update local memory
+                // 加入按鈕的 Loading 狀態，防止重複點擊與提早中斷
+                const btnSave = document.getElementById('modal-btn-save-edit');
+                btnSave.innerText = '儲存中...';
+                btnSave.disabled = true;
+
+                const oldName = item.name;
+
                 item.category = newCat;
                 item.quantity = newQty;
                 item.amount = newPrice;
                 item.boughtAmount = newBought;
                 item.name = newName;
-                item.url = newUrl; // 更新網址
+                item.url = newUrl; 
 
                 saveLocalData();
                 renderShoppingList();
-                closeModal();
 
-                // Send EXACTLY 8 elements to Google Sheets to match Code.gs parsing
                 if (apiUrl) {
                     try {
                         const payloadArray = [
                             item.time,
                             item.category,
                             item.name,
-                            item.url,        // Index 3: URL
+                            item.url,        
                             item.quantity,
                             item.amount,
                             item.boughtAmount,
@@ -672,10 +711,36 @@
                         const formData = new FormData();
                         formData.append('sheetName', `${currentTrip}_購物清單`);
                         formData.append('action', 'updateItem');
+                        formData.append('itemName', oldName);
                         formData.append('itemTime', item.time);
                         formData.append('newItemData', JSON.stringify(payloadArray));
-                        await fetch(apiUrl, { method: 'POST', body: formData });
-                    } catch(e) {}
+                        formData.append('data', JSON.stringify(payloadArray)); // 預防 GAS 使用 data 變數
+
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 30000);
+                        // 等待雲端更新完成才繼續
+                        const res = await fetch(apiUrl, { method: 'POST', body: formData, signal: controller.signal });
+                        clearTimeout(timeoutId);
+                        
+                        let result;
+                        try {
+                            result = await res.json();
+                        } catch(e) {
+                            result = { success: false, error: "回傳格式錯誤，GAS 程式碼可能缺少 updateItem 邏輯" };
+                        }
+                        
+                        closeModal();
+
+                        if (!result.success) {
+                            setTimeout(() => showAlert('⚠️ 雲端更新失敗：' + (result.error || '未知的 Apps Script 錯誤')), 400);
+                        }
+                    } catch(e) {
+                        closeModal();
+                        setTimeout(() => showAlert('⚠️ 更新時發生網路異常或超時'), 400);
+                        console.error('Update Error:', e);
+                    }
+                } else {
+                    closeModal();
                 }
             };
 
@@ -722,6 +787,11 @@
 
                 if (!amtStr) return showAlert('請填寫金額！');
 
+                // 加入按鈕的 Loading 狀態
+                const btnConfirm = document.getElementById('modal-btn-confirm-record');
+                btnConfirm.innerText = '處理中...';
+                btnConfirm.disabled = true;
+
                 const localAmt = parseFloat(amtStr) || 0;
                 const rate = parseFloat(rateStr) || 1;
                 const ntdAmt = Math.round(localAmt * rate);
@@ -731,12 +801,60 @@
                 item.checked = true;
                 saveLocalData();
                 renderShoppingList();
-                closeModal();
 
                 addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (購物清單轉入)`, rate);
-                showAlert('✅ 已成功將此商品記錄至記帳本！');
+                
+                // 等待記帳本寫入
+                await sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
+                
+                // 等待購物清單狀態更新
+                if (apiUrl) {
+                    try {
+                        const payloadArray = [
+                            item.time,
+                            item.category,
+                            item.name,
+                            item.url,
+                            item.quantity,
+                            item.amount,
+                            item.boughtAmount,
+                            item.checked
+                        ];
+                        const formData = new FormData();
+                        formData.append('sheetName', `${currentTrip}_購物清單`);
+                        formData.append('action', 'updateItem');
+                        formData.append('itemName', item.name); 
+                        formData.append('itemTime', item.time);
+                        formData.append('newItemData', JSON.stringify(payloadArray));
+                        formData.append('data', JSON.stringify(payloadArray));
 
-                sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 30000);
+                        const res = await fetch(apiUrl, { method: 'POST', body: formData, signal: controller.signal });
+                        clearTimeout(timeoutId);
+                        
+                        let result;
+                        try {
+                            result = await res.json();
+                        } catch(e) {
+                            result = { success: false };
+                        }
+
+                        closeModal();
+                        
+                        if (result && result.success) {
+                            setTimeout(() => showAlert('✅ 已成功將此商品記錄至記帳本，並更新雲端狀態！'), 400);
+                        } else {
+                            setTimeout(() => showAlert('⚠️ 記帳已儲存本地，但更新雲端狀態失敗，請檢查 Apps Script！'), 400);
+                        }
+                    } catch(e) {
+                        closeModal();
+                        setTimeout(() => showAlert('⚠️ 記帳已儲存，但雲端同步發生異常。'), 400);
+                    }
+                } else {
+                    closeModal();
+                    setTimeout(() => showAlert('✅ 已成功將此商品記錄至記帳本！(尚未連線雲端)'), 400);
+                }
             };
 
             openModal();
@@ -787,7 +905,6 @@
             renderShoppingList();
         }
 
-        // Search logic
         function handleSearchInput() {
             const searchInput = document.getElementById('shop-search');
             searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
@@ -826,8 +943,9 @@
                 
                 let mediaHtml = '';
                 if (item.url) {
+                    // 加入可點擊放大的 onClick 事件與滑鼠游標樣式
                     if (item.url.match(/\.(jpeg|jpg|gif|png|webp)$/i)) {
-                        mediaHtml = `<img src="${item.url}" class="w-12 h-12 rounded-lg object-cover border border-[#e1dfda] flex-shrink-0">`;
+                        mediaHtml = `<img src="${item.url}" onclick="openImageViewer('${item.url}')" class="w-12 h-12 rounded-lg object-cover border border-[#e1dfda] flex-shrink-0 cursor-pointer hover:opacity-80 transition-opacity shadow-sm">`;
                     } else {
                         mediaHtml = `<a href="${item.url}" target="_blank" class="w-12 h-12 rounded-lg bg-[#f5f4f1] border border-[#e1dfda] flex items-center justify-center text-xs text-theme flex-shrink-0 flex-col"><span class="material-icons-round text-[16px]">link</span></a>`;
                     }
@@ -842,13 +960,13 @@
                     <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleShoppingItem('${item.id}')" 
                         class="w-5 h-5 rounded border-[#c7c5c0] text-theme focus:ring-theme flex-shrink-0 transition-all cursor-pointer">
                     ${mediaHtml}
-                    <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
+                    <div class="flex-1 min-w-0 py-1">
+                        <div class="flex items-center gap-2 mb-1 flex-wrap">
                             <span onclick="filterShopping('${item.category}')" class="text-[10px] bg-[#e1dfda] text-[#7a7873] px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme hover:text-white transition-colors">${item.category}</span>
                             <span class="text-[10px] bg-[#f5f4f1] text-[#7a7873] px-1.5 py-0.5 rounded">數量: ${item.quantity || 1}</span>
                             ${boughtTag}
                         </div>
-                        <h4 class="text-sm font-medium truncate ${checkedClass}">${item.name}</h4>
+                        <h4 class="text-sm font-medium break-words leading-snug ${checkedClass}">${item.name}</h4>
                         <p class="text-xs text-[#a3a19c] mt-0.5 font-medium">預估: ${currentCurrency} ${item.amount}</p>
                     </div>
                     <div class="flex items-center gap-1">
@@ -889,14 +1007,30 @@
         }
 
         function addBulkItemRow() {
+            saveBulkItemStates();
             const id = Date.now() + Math.random().toString(36).substr(2, 5);
-            bulkItems.push({ id });
+            bulkItems.push({ id, cat: '美妝', isProxy: false, name: '', price: '' });
             renderBulkItems();
         }
 
         function removeBulkItemRow(id) {
+            saveBulkItemStates();
             bulkItems = bulkItems.filter(i => i.id !== id);
             renderBulkItems();
+        }
+        
+        function saveBulkItemStates() {
+            bulkItems.forEach(item => {
+                const catEl = document.getElementById(`bulk-cat-${item.id}`);
+                const proxyEl = document.getElementById(`bulk-proxy-${item.id}`);
+                const nameEl = document.getElementById(`bulk-name-${item.id}`);
+                const priceEl = document.getElementById(`bulk-price-${item.id}`);
+                
+                if (catEl) item.cat = catEl.value;
+                if (proxyEl) item.isProxy = proxyEl.checked;
+                if (nameEl) item.name = nameEl.value;
+                if (priceEl) item.price = priceEl.value;
+            });
         }
 
         function renderBulkItems() {
@@ -908,17 +1042,23 @@
                     </button>
                     <div class="w-24 flex-shrink-0 space-y-2">
                         <select id="bulk-cat-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-xs border outline-none focus-ring-theme">
-                            <option>美妝</option><option>藥品</option><option>電器</option><option>居家用品</option>
-                            <option>衣物</option><option>食物</option><option>伴手禮</option>
-                            <option>代購</option><option>其他</option>
+                            <option ${item.cat === '美妝' ? 'selected' : ''}>美妝</option>
+                            <option ${item.cat === '藥品' ? 'selected' : ''}>藥品</option>
+                            <option ${item.cat === '電器' ? 'selected' : ''}>電器</option>
+                            <option ${item.cat === '居家用品' ? 'selected' : ''}>居家用品</option>
+                            <option ${item.cat === '衣物' ? 'selected' : ''}>衣物</option>
+                            <option ${item.cat === '食物' ? 'selected' : ''}>食物</option>
+                            <option ${item.cat === '伴手禮' ? 'selected' : ''}>伴手禮</option>
+                            <option ${item.cat === '代購' ? 'selected' : ''}>代購</option>
+                            <option ${item.cat === '其他' ? 'selected' : ''}>其他</option>
                         </select>
                         <label class="flex items-center gap-1.5 text-xs text-[#7a7873] px-1">
-                            <input type="checkbox" id="bulk-proxy-${item.id}" class="rounded border-[#c7c5c0] text-theme focus:ring-theme"> 是代購
+                            <input type="checkbox" id="bulk-proxy-${item.id}" ${item.isProxy ? 'checked' : ''} class="rounded border-[#c7c5c0] text-theme focus:ring-theme"> 是代購
                         </label>
                     </div>
                     <div class="flex-1 space-y-2">
-                        <input type="text" id="bulk-name-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="品名">
-                        <input type="number" id="bulk-price-${item.id}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="外幣金額">
+                        <input type="text" id="bulk-name-${item.id}" value="${item.name || ''}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="品名">
+                        <input type="number" id="bulk-price-${item.id}" value="${item.price || ''}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-lg p-2 text-sm border outline-none focus-ring-theme" placeholder="外幣金額">
                     </div>
                 </div>
             `).join('');
