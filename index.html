@@ -737,7 +737,6 @@
                     } catch(e) {
                         closeModal();
                         setTimeout(() => showAlert('⚠️ 更新時發生網路異常或超時'), 400);
-                        console.error('Update Error:', e);
                     }
                 } else {
                     closeModal();
@@ -756,11 +755,19 @@
 
             modalMessage.innerText = `將「${item.name}」記入記帳本`;
             modalInput.classList.add('hidden');
+            
+            // 在這裡多加了「本次購買數量」的欄位來實現智慧拆單
             modalContentArea.innerHTML = `
                 <div class="space-y-3 text-left mb-5">
-                    <div>
-                        <label class="block text-xs font-medium text-[#7a7873] mb-1">實際買入金額 (${currentCurrency})</label>
-                        <input type="number" id="quick-bought-amt" value="${defaultAmount}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm" placeholder="輸入金額">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">本次購買數量</label>
+                            <input type="number" id="quick-bought-qty" value="${item.quantity || 1}" min="1" max="${item.quantity || 1}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#7a7873] mb-1">本次總花費 (${currentCurrency})</label>
+                            <input type="number" id="quick-bought-amt" value="${defaultAmount}" class="w-full bg-[#fcfbf9] border-[#e1dfda] rounded-xl p-2.5 border outline-none text-sm" placeholder="輸入金額">
+                        </div>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         <div>
@@ -784,76 +791,86 @@
                 const amtStr = document.getElementById('quick-bought-amt').value;
                 const payer = document.getElementById('quick-bought-payer').value;
                 const rateStr = document.getElementById('quick-bought-rate').value;
+                const buyQtyStr = document.getElementById('quick-bought-qty').value;
 
                 if (!amtStr) return showAlert('請填寫金額！');
-
-                // 加入按鈕的 Loading 狀態
-                const btnConfirm = document.getElementById('modal-btn-confirm-record');
-                btnConfirm.innerText = '處理中...';
-                btnConfirm.disabled = true;
 
                 const localAmt = parseFloat(amtStr) || 0;
                 const rate = parseFloat(rateStr) || 1;
                 const ntdAmt = Math.round(localAmt * rate);
+                const buyQty = parseInt(buyQtyStr) || 1;
+                const totalQty = parseInt(item.quantity) || 1;
                 const time = new Date().toLocaleString('zh-TW', {hour12: false}).substring(0,16);
 
-                item.boughtAmount = localAmt;
-                item.checked = true;
-                saveLocalData();
-                renderShoppingList();
+                if (buyQty < totalQty) {
+                    // --- 智慧拆單邏輯 ---
+                    const remainQty = totalQty - buyQty;
+                    
+                    // 1. 建立一筆「已購買」的新項目
+                    const newBoughtItem = {
+                        id: Date.now().toString(),
+                        time: time,
+                        category: item.category,
+                        name: item.name + ` (分批買${buyQty}個)`, 
+                        url: item.url,
+                        quantity: buyQty,
+                        amount: Math.round((item.amount / totalQty) * buyQty) || 0, // 按比例算預估
+                        boughtAmount: localAmt, 
+                        checked: true
+                    };
+                    localShoppingList.unshift(newBoughtItem);
 
-                addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (購物清單轉入)`, rate);
-                
-                // 等待記帳本寫入
-                await sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
-                
-                // 等待購物清單狀態更新
-                if (apiUrl) {
-                    try {
-                        const payloadArray = [
-                            item.time,
-                            item.category,
-                            item.name,
-                            item.url,
-                            item.quantity,
-                            item.amount,
-                            item.boughtAmount,
-                            item.checked
-                        ];
+                    // 2. 原本的項目數量減少，保持未買
+                    item.quantity = remainQty;
+                    item.amount = Math.round((item.amount / totalQty) * remainQty) || 0; // 修改預估金額
+
+                    saveLocalData();
+                    renderShoppingList();
+                    closeModal();
+
+                    addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (分批買入 ${buyQty} 個)`, rate);
+                    showAlert(`✅ 已記錄購買 ${buyQty} 個，清單剩餘 ${remainQty} 個！`);
+
+                    if (apiUrl) {
+                        // 背景連線：更新舊項目 (保留未勾，數量變少)
+                        const updatePayload = [item.time, item.category, item.name, item.url, item.quantity, item.amount, item.boughtAmount, item.checked];
                         const formData = new FormData();
                         formData.append('sheetName', `${currentTrip}_購物清單`);
                         formData.append('action', 'updateItem');
-                        formData.append('itemName', item.name); 
+                        formData.append('itemTime', item.time);
+                        formData.append('newItemData', JSON.stringify(updatePayload));
+                        fetch(apiUrl, { method: 'POST', body: formData }); 
+
+                        // 背景連線：新增一筆打勾的項目到購物清單
+                        const newShopRow = [newBoughtItem.time, newBoughtItem.category, newBoughtItem.name, newBoughtItem.url, newBoughtItem.quantity, newBoughtItem.amount, newBoughtItem.boughtAmount, newBoughtItem.checked];
+                        sendToGoogleSheet('購物清單', 'append', newShopRow, '');
+
+                        // 背景連線：寫入記帳本
+                        sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category} (分批買入 ${buyQty} 個)`, '單筆'], '');
+                    }
+
+                } else {
+                    // --- 正常全部買入邏輯 ---
+                    item.boughtAmount = localAmt;
+                    item.checked = true;
+                    saveLocalData();
+                    renderShoppingList();
+                    closeModal();
+
+                    addLocalExpense(time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, rate);
+                    showAlert('✅ 已成功將此商品記錄至記帳本！');
+
+                    if (apiUrl) {
+                        const payloadArray = [item.time, item.category, item.name, item.url, item.quantity, item.amount, item.boughtAmount, item.checked];
+                        const formData = new FormData();
+                        formData.append('sheetName', `${currentTrip}_購物清單`);
+                        formData.append('action', 'updateItem');
                         formData.append('itemTime', item.time);
                         formData.append('newItemData', JSON.stringify(payloadArray));
-                        formData.append('data', JSON.stringify(payloadArray));
+                        fetch(apiUrl, { method: 'POST', body: formData });
 
-                        const controller = new AbortController();
-                        const timeoutId = setTimeout(() => controller.abort(), 30000);
-                        const res = await fetch(apiUrl, { method: 'POST', body: formData, signal: controller.signal });
-                        clearTimeout(timeoutId);
-                        
-                        let result;
-                        try {
-                            result = await res.json();
-                        } catch(e) {
-                            result = { success: false };
-                        }
-
-                        closeModal();
-                        
-                        if (result && result.success) {
-                            setTimeout(() => showAlert('✅ 已成功將此商品記錄至記帳本，並更新雲端狀態！'), 400);
-                        } else {
-                            setTimeout(() => showAlert('⚠️ 記帳已儲存本地，但更新雲端狀態失敗，請檢查 Apps Script！'), 400);
-                        }
-                    } catch(e) {
-                        closeModal();
-                        setTimeout(() => showAlert('⚠️ 記帳已儲存，但雲端同步發生異常。'), 400);
+                        sendToGoogleSheet('記帳本', 'append', [time, item.name, localAmt, ntdAmt, payer, `分類: ${item.category}`, '單筆'], '');
                     }
-                } else {
-                    closeModal();
-                    setTimeout(() => showAlert('✅ 已成功將此商品記錄至記帳本！(尚未連線雲端)'), 400);
                 }
             };
 
